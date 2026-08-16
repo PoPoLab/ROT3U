@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>ROT3U · 6DOF Joint Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root{
+    --bg: #12151a;
+    --panel: #191d23;
+    --panel-raised: #1f242b;
+    --line: #2a3038;
+    --text: #e7ebef;
+    --muted: #7d8896;
+    --cyan: #6fd3c7;
+    --amber: #f2a154;
+    --danger: #e2685a;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'Inter', sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:var(--sans);overflow:hidden;}
+  #app{display:grid;grid-template-columns:1fr 360px;height:100%;}
+  #viewport{position:relative;}
+  #canvasHost{width:100%;height:100%;display:block;cursor:grab;}
+  #canvasHost:active{cursor:grabbing;}
+
+  .hud{position:absolute;top:18px;left:18px;font-family:var(--mono);}
+  .hud .kicker{font-size:11px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase;}
+  .hud h1{margin:2px 0 0;font-size:20px;font-weight:600;color:var(--text);letter-spacing:.01em;}
+  .hud .sub{font-size:12px;color:var(--muted);margin-top:4px;}
+
+  .badge{position:absolute;bottom:18px;left:18px;font-family:var(--mono);font-size:11px;color:var(--muted);
+    background:rgba(25,29,35,.75);border:1px solid var(--line);padding:8px 12px;border-radius:6px;line-height:1.6;}
+  .badge b{color:var(--cyan);}
+
+  #sidebar{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow-y:auto;}
+  .sb-header{padding:20px 20px 14px;border-bottom:1px solid var(--line);}
+  .sb-header .eyebrow{font-family:var(--mono);font-size:10px;letter-spacing:.16em;color:var(--cyan);text-transform:uppercase;}
+  .sb-header h2{margin:6px 0 0;font-size:16px;font-weight:600;}
+  .sb-header p{margin:6px 0 0;font-size:12px;color:var(--muted);line-height:1.5;}
+
+  .joints{padding:6px 20px 14px;}
+  .joint-row{padding:14px 0;border-bottom:1px solid var(--line);}
+  .joint-row:last-child{border-bottom:none;}
+  .joint-top{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px;}
+  .joint-name{font-size:13px;font-weight:600;}
+  .joint-name .idx{font-family:var(--mono);color:var(--amber);margin-right:6px;font-size:12px;}
+  .joint-name .en{display:block;font-family:var(--mono);font-size:10px;color:var(--muted);font-weight:400;margin-top:1px;letter-spacing:.02em;}
+  .joint-val{font-family:var(--mono);font-size:13px;color:var(--cyan);min-width:48px;text-align:right;}
+
+  input[type=range]{width:100%;-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;background:var(--line);outline:none;}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;background:var(--cyan);cursor:pointer;border:2px solid var(--panel);box-shadow:0 0 0 1px var(--cyan);}
+  input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;background:var(--cyan);cursor:pointer;border:2px solid var(--panel);}
+  input[type=range].claw::-webkit-slider-thumb{background:var(--amber);box-shadow:0 0 0 1px var(--amber);}
+  input[type=range].claw::-moz-range-thumb{background:var(--amber);}
+
+  .presets{padding:14px 20px;border-top:1px solid var(--line);}
+  .presets .eyebrow{font-family:var(--mono);font-size:10px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;margin-bottom:10px;display:block;}
+  .preset-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  button{font-family:var(--sans);font-size:12px;font-weight:600;color:var(--text);background:var(--panel-raised);
+    border:1px solid var(--line);border-radius:6px;padding:9px 10px;cursor:pointer;transition:border-color .15s, color .15s;}
+  button:hover{border-color:var(--cyan);color:var(--cyan);}
+  button.active{border-color:var(--cyan);color:var(--cyan);background:#1c2a2a;}
+  button.wide{grid-column:1 / -1;}
+
+  .pickplace{padding:14px 20px;border-top:1px solid var(--line);}
+  .pickplace .eyebrow{font-family:var(--mono);font-size:10px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;margin-bottom:10px;display:block;}
+  .pp-legend{display:flex;gap:16px;font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:10px;}
+  .pp-legend span{display:flex;align-items:center;gap:6px;}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block;}
+  .dot.a{background:#7dd88a;}
+  .dot.b{background:#6fa8d3;}
+  button.primary{background:#1c2a2a;border-color:var(--cyan);color:var(--cyan);}
+  button.primary:hover{color:var(--text);}
+  button[disabled]{opacity:.4;cursor:not-allowed;}
+  .status-box{margin-top:10px;font-family:var(--mono);font-size:11.5px;color:var(--cyan);
+    background:var(--panel-raised);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:18px;}
+
+  .servo-row{display:flex;align-items:center;gap:8px;margin-top:8px;}
+  .jog{width:30px;height:30px;padding:0;font-size:16px;line-height:1;flex:0 0 auto;touch-action:none;}
+  .servo-info{margin-top:6px;font-family:var(--mono);font-size:10.5px;color:var(--muted);}
+  .servo-info b{color:var(--amber);font-weight:600;}
+
+  .teach{padding:14px 20px;border-top:1px solid var(--line);}
+  .teach .eyebrow{font-family:var(--mono);font-size:10px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;margin-bottom:8px;display:block;}
+  .hint{font-size:11.5px;color:var(--muted);line-height:1.5;margin:0 0 10px;}
+  .steps-list{max-height:160px;overflow-y:auto;border:1px solid var(--line);border-radius:6px;margin-top:10px;}
+  .steps-empty{padding:12px;text-align:center;font-family:var(--mono);font-size:11px;color:var(--muted);}
+  .step-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:11px;}
+  .step-item:last-child{border-bottom:none;}
+  .step-idx{color:var(--amber);font-weight:600;flex:0 0 auto;}
+  .step-sum{color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .step-del{flex:0 0 auto;width:22px;height:22px;padding:0;font-size:13px;line-height:1;color:var(--danger);border-color:var(--line);}
+  .step-del:hover{border-color:var(--danger);color:var(--danger);}
+
+  .exportsec{padding:14px 20px;border-top:1px solid var(--line);}
+  .exportsec .eyebrow{font-family:var(--mono);font-size:10px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;margin-bottom:8px;display:block;}
+  .pin-table{font-family:var(--mono);font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin-bottom:10px;}
+  .pin-row{display:flex;justify-content:space-between;padding:2px 0;}
+  .pin-row b{color:var(--cyan);font-weight:600;}
+  .code-preview{width:100%;height:220px;margin-top:10px;background:#0d1013;color:#9fe6b0;font-family:var(--mono);font-size:10.5px;border:1px solid var(--line);border-radius:6px;padding:10px;resize:vertical;}
+
+  .footer-note{padding:14px 20px 20px;font-family:var(--mono);font-size:10.5px;color:var(--muted);line-height:1.6;border-top:1px solid var(--line);}
+
+  @media (max-width: 860px){
+    #app{grid-template-columns:1fr;grid-template-rows:55vh 1fr;}
+    #sidebar{border-left:none;border-top:1px solid var(--line);}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="viewport">
+    <div id="canvasHost"></div>
+    <div class="hud">
+      <div class="kicker">diymore · Aluminium Robotic Arm</div>
+      <h1>ROT3U 6DOF Joint Simulator</h1>
+      <div class="sub">ลากเมาส์เพื่อหมุนกล้อง · scroll เพื่อซูม</div>
+    </div>
+    <div class="badge">JOINT CHAIN &nbsp;<b>BASE → SHOULDER → ELBOW → WRIST-PITCH → WRIST-ROLL → GRIPPER</b></div>
+  </div>
+
+  <div id="sidebar">
+    <div class="sb-header">
+      <span class="eyebrow">Forward Kinematics Console</span>
+      <h2>ควบคุมข้อต่อทั้ง 6 แกน</h2>
+      <p>เลื่อนแถบเพื่อจำลองมุมของเซอร์โวแต่ละตัว เหมือนควบคุมแขนกลจริงผ่าน Arduino</p>
+    </div>
+
+    <div class="joints" id="jointsContainer"></div>
+
+    <div class="presets">
+      <span class="eyebrow">Demo Sequences</span>
+      <div class="preset-grid">
+        <button id="btnHome">Home</button>
+        <button id="btnPick">Pick Pose</button>
+        <button id="btnReach">Reach Out</button>
+        <button id="btnFold">Fold In</button>
+        <button id="btnPlay" class="wide">▶ เล่นแอนิเมชันสาธิต</button>
+      </div>
+    </div>
+
+    <div class="pickplace">
+      <span class="eyebrow">Pick &amp; Place</span>
+      <div class="pp-legend">
+        <span><i class="dot a"></i>ตำแหน่ง A (จุดหยิบ)</span>
+        <span><i class="dot b"></i>ตำแหน่ง B (จุดวาง)</span>
+      </div>
+      <div class="preset-grid">
+        <button id="btnPickPlace" class="wide primary">▶ หยิบวัตถุจาก A → วางที่ B</button>
+        <button id="btnResetObj" class="wide">↺ รีเซ็ตวัตถุกลับที่ A</button>
+      </div>
+      <div class="status-box" id="ppStatus">สถานะ: วัตถุอยู่ที่ตำแหน่ง A พร้อมหยิบ</div>
+    </div>
+
+    <div class="teach">
+      <span class="eyebrow">โหมดสอนท่า (Teach &amp; Playback)</span>
+      <p class="hint">ขยับข้อต่อด้วยแถบเลื่อนหรือปุ่มจอยจนได้ท่าที่ต้องการ แล้วกด "บันทึกท่านี้" ทีละขั้นตอน จากนั้นกด "รันโปรแกรม" เพื่อให้แขนกลเล่นซ้ำทุกขั้นตอนที่จำไว้อัตโนมัติ — เหมือนวิธีสอนท่าแขนกลอุตสาหกรรมจริง</p>
+      <div class="preset-grid">
+        <button id="btnRecordStep" class="wide primary">● บันทึกท่านี้เป็นขั้นตอน</button>
+      </div>
+      <div class="steps-list" id="stepsList"><div class="steps-empty">ยังไม่มีขั้นตอนที่บันทึกไว้</div></div>
+      <div class="preset-grid" style="margin-top:10px;">
+        <button id="btnRunTeach">▶ รันโปรแกรม</button>
+        <button id="btnClearTeach">🗑 ล้างทั้งหมด</button>
+      </div>
+      <div class="status-box" id="teachStatus">สถานะ: พร้อมบันทึกขั้นตอน</div>
+    </div>
+
+    <div class="exportsec">
+      <span class="eyebrow">Export ไปแขนกลจริง</span>
+      <p class="hint">แปลงโปรแกรมที่บันทึกไว้เป็นค่ามุม Servo จริง (พัลส์ไมโครวินาที) และโค้ด Arduino พร้อมอัปโหลด — ตำแหน่งขาและช่วงพัลส์เป็นค่าอ้างอิงทั่วไป ควรตรวจสอบกับวงจรจริงก่อนใช้งาน</p>
+      <div class="pin-table" id="pinTable"></div>
+      <div class="preset-grid">
+        <button id="btnPreviewCode" class="wide">👁 ดูโค้ดที่จะ Export</button>
+        <button id="btnDownloadCode" class="wide primary">⇩ ดาวน์โหลด .ino</button>
+      </div>
+      <textarea id="codePreview" class="code-preview" readonly style="display:none;"></textarea>
+    </div>
+
+    <div class="footer-note">
+      โมเดลนี้เป็นการจำลองด้วย Forward Kinematics (FK) เพื่อการเรียนรู้ ไม่ใช่ตัวไดรเวอร์จริงของฮาร์ดแวร์<br>
+      มุมของแต่ละข้อต่ออ้างอิงช่วง 0–180° ตามสเปกเซอร์โว MG996R/MG995 ที่ใช้ในชุดคิทจริง
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------- Scene setup ----------
+const host = document.getElementById('canvasHost');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x12151a);
+scene.fog = new THREE.Fog(0x12151a, 900, 2200);
+
+const camera = new THREE.PerspectiveCamera(42, host.clientWidth/host.clientHeight, 1, 5000);
+let camDist = 620, camTheta = 0.9, camPhi = 1.05;
+function updateCamera(){
+  camera.position.set(
+    camDist*Math.sin(camPhi)*Math.sin(camTheta),
+    camDist*Math.cos(camPhi),
+    camDist*Math.sin(camPhi)*Math.cos(camTheta)
+  );
+  camera.lookAt(0,130,0);
+}
+updateCamera();
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.setSize(host.clientWidth, host.clientHeight);
+host.appendChild(renderer.domElement);
+
+// lights
+scene.add(new THREE.AmbientLight(0x8b95a1, 0.55));
+const key = new THREE.DirectionalLight(0xffffff, 0.9);
+key.position.set(300,500,300);
+scene.add(key);
+const rim = new THREE.DirectionalLight(0x6fd3c7, 0.35);
+rim.position.set(-300,150,-200);
+scene.add(rim);
+
+// ground grid
+const grid = new THREE.GridHelper(1400, 28, 0x2a3038, 0x1f242b);
+scene.add(grid);
+const groundMat = new THREE.MeshStandardMaterial({color:0x14171c, roughness:1});
+const ground = new THREE.Mesh(new THREE.CircleGeometry(700,48), groundMat);
+ground.rotation.x = -Math.PI/2;
+ground.position.y = -0.5;
+scene.add(ground);
+
+// materials
+const metal = new THREE.MeshStandardMaterial({color:0xb9c2cc, metalness:0.55, roughness:0.35});
+const metalDark = new THREE.MeshStandardMaterial({color:0x6d7580, metalness:0.5, roughness:0.4});
+const joint = new THREE.MeshStandardMaterial({color:0xf2a154, metalness:0.3, roughness:0.4});
+const clawMat = new THREE.MeshStandardMaterial({color:0x6fd3c7, metalness:0.3, roughness:0.35});
+
+// ---------- Kinematic chain (mirrors ROT3U link proportions) ----------
+// J1 base rotation (Y) -> J2 shoulder (Z) -> J3 elbow (Z) -> J4 wrist pitch (Z) -> J5 wrist roll (Y) -> J6 gripper open/close
+
+const root = new THREE.Group(); scene.add(root);
+
+// base plate
+const basePlate = new THREE.Mesh(new THREE.CylinderGeometry(70,80,26,32), metalDark);
+basePlate.position.y = 13; root.add(basePlate);
+
+const j1 = new THREE.Group(); j1.position.y = 26; root.add(j1);
+const baseTower = new THREE.Mesh(new THREE.CylinderGeometry(46,50,58,32), metal);
+baseTower.position.y = 29; j1.add(baseTower);
+const j1Ring = new THREE.Mesh(new THREE.CylinderGeometry(48,48,10,32), joint);
+j1Ring.position.y = 58; j1.add(j1Ring);
+
+const j2 = new THREE.Group(); j2.position.y = 63; j1.add(j2);
+const j2Hub = new THREE.Mesh(new THREE.SphereGeometry(24,20,20), joint);
+j2.add(j2Hub);
+const upperArm = new THREE.Mesh(new THREE.BoxGeometry(30,150,26), metal);
+upperArm.position.y = 75; j2.add(upperArm);
+
+const j3 = new THREE.Group(); j3.position.y = 150; j2.add(j3);
+const j3Hub = new THREE.Mesh(new THREE.SphereGeometry(20,20,20), joint);
+j3.add(j3Hub);
+const forearm = new THREE.Mesh(new THREE.BoxGeometry(26,130,22), metal);
+forearm.position.y = 65; j3.add(forearm);
+
+const j4 = new THREE.Group(); j4.position.y = 130; j3.add(j4);
+const j4Hub = new THREE.Mesh(new THREE.SphereGeometry(16,18,18), joint);
+j4.add(j4Hub);
+const wristLink = new THREE.Mesh(new THREE.CylinderGeometry(14,14,44,20), metalDark);
+wristLink.rotation.x = Math.PI/2; wristLink.position.y = 8;
+wristLink.position.z = 0;
+j4.add(wristLink);
+
+const j5 = new THREE.Group(); j5.position.y = 30; j4.add(j5);
+const j5Hub = new THREE.Mesh(new THREE.CylinderGeometry(15,15,20,20), joint);
+j5.add(j5Hub);
+
+const gripperBase = new THREE.Mesh(new THREE.BoxGeometry(46,16,26), metalDark);
+gripperBase.position.y = 18; j5.add(gripperBase);
+
+const clawL = new THREE.Group(); clawL.position.set(-16,26,0); j5.add(clawL);
+const clawR = new THREE.Group(); clawR.position.set(16,26,0); j5.add(clawR);
+const fingerGeo = new THREE.BoxGeometry(8,46,14);
+const fingerL = new THREE.Mesh(fingerGeo, clawMat); fingerL.position.set(0,23,0); clawL.add(fingerL);
+const fingerR = new THREE.Mesh(fingerGeo, clawMat); fingerR.position.set(0,23,0); clawR.add(fingerR);
+
+// grip reference point: where a grasped object is held, between the finger tips
+const gripPoint = new THREE.Object3D();
+gripPoint.position.set(0, 48, 0);
+j5.add(gripPoint);
+
+// ---------- Joint state ----------
+const joints = {
+  j1: {label:'ฐานหมุน', en:'Base Yaw', min:0, max:180, val:90, target:j1, axis:'y', mapTo:(v)=> THREE.MathUtils.degToRad(v-90)},
+  j2: {label:'หัวไหล่', en:'Shoulder', min:0, max:180, val:90, target:j2, axis:'z', mapTo:(v)=> THREE.MathUtils.degToRad(90-v)},
+  j3: {label:'ข้อศอก', en:'Elbow', min:0, max:180, val:90, target:j3, axis:'z', mapTo:(v)=> THREE.MathUtils.degToRad(v-90)},
+  j4: {label:'ข้อมือ (ก้ม-เงย)', en:'Wrist Pitch', min:0, max:180, val:90, target:j4, axis:'z', mapTo:(v)=> THREE.MathUtils.degToRad(v-90)},
+  j5: {label:'ข้อมือ (หมุน)', en:'Wrist Roll', min:0, max:180, val:90, target:j5, axis:'y', mapTo:(v)=> THREE.MathUtils.degToRad(v-90)},
+  j6: {label:'ปากคีบ', en:'Gripper', min:0, max:90, val:30, target:null, axis:null, isClaw:true}
+};
+
+function applyJoint(key){
+  const jt = joints[key];
+  if(jt.isClaw){
+    const t = THREE.MathUtils.degToRad(jt.val);
+    clawL.rotation.z = t; clawR.rotation.z = -t;
+    return;
+  }
+  jt.target.rotation[jt.axis] = jt.mapTo(jt.val);
+}
+Object.keys(joints).forEach(applyJoint);
+
+// Real servo wiring reference (edit to match an actual build) + PWM pulse math.
+// Standard hobby servo: 0deg -> ~544us, 180deg -> ~2400us (Arduino Servo library defaults).
+const SERVO_PIN   = {j1:3, j2:5, j3:6, j4:9, j5:10, j6:11};
+const SERVO_LABEL = {j1:'BASE', j2:'SHOULDER', j3:'ELBOW', j4:'WRIST_PITCH', j5:'WRIST_ROLL', j6:'GRIPPER'};
+const SERVO_VAR   = {j1:'servoBase', j2:'servoShoulder', j3:'servoElbow', j4:'servoWristPitch', j5:'servoWristRoll', j6:'servoGripper'};
+function pulseForAngle(deg){ return Math.round(544 + (deg/180)*(2400-544)); }
+
+// ---------- Pick & Place: object + ground markers ----------
+// Poses used to reach position A (pick) and position B (place).
+// Grasp/release poses determine where the gripper actually ends up;
+// approach/retract poses are the same XY approach but lifted higher.
+const PP_POSES = {
+  pickApproach: {j1:55, j2:110, j3:65, j4:65, j5:90, j6:70},
+  pickGrasp:    {j1:55, j2:132, j3:42, j4:78, j5:90, j6:70},
+  pickClosed:   {j1:55, j2:132, j3:42, j4:78, j5:90, j6:14},
+  liftClosed:   {j1:55, j2:110, j3:65, j4:65, j5:90, j6:14},
+  placeApproach:{j1:135,j2:110, j3:65, j4:65, j5:90, j6:14},
+  placeRelease: {j1:135,j2:132, j3:42, j4:78, j5:90, j6:14},
+  placeOpen:    {j1:135,j2:132, j3:42, j4:78, j5:90, j6:70},
+  retractOpen:  {j1:135,j2:110, j3:65, j4:65, j5:90, j6:70},
+};
+
+// Compute where gripPoint lands in world space for a given pose,
+// without visibly moving the arm (used once at startup to plant markers).
+function computeGripWorldXZ(pose){
+  const saved = {}; Object.keys(joints).forEach(k=> saved[k]=joints[k].val);
+  Object.keys(pose).forEach(k=>{ joints[k].val = pose[k]; applyJoint(k); });
+  root.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  gripPoint.getWorldPosition(v);
+  Object.keys(saved).forEach(k=>{ joints[k].val = saved[k]; applyJoint(k); });
+  root.updateMatrixWorld(true);
+  return {x:v.x, z:v.z};
+}
+const posA = computeGripWorldXZ(PP_POSES.pickGrasp);
+const posB = computeGripWorldXZ(PP_POSES.placeRelease);
+
+function markerRing(color){
+  const ring = new THREE.Mesh(new THREE.RingGeometry(30,40,32), new THREE.MeshBasicMaterial({color, side:THREE.DoubleSide, transparent:true, opacity:0.85}));
+  ring.rotation.x = -Math.PI/2;
+  ring.position.y = 0.5;
+  return ring;
+}
+const markerA = markerRing(0x7dd88a); markerA.position.set(posA.x,0.5,posA.z); scene.add(markerA);
+const markerB = markerRing(0x6fa8d3); markerB.position.set(posB.x,0.5,posB.z); scene.add(markerB);
+
+// the object being picked up
+const OBJ_SIZE = 26;
+const objectMat = new THREE.MeshStandardMaterial({color:0xf2a154, metalness:0.2, roughness:0.5});
+const pickObject = new THREE.Mesh(new THREE.BoxGeometry(OBJ_SIZE,OBJ_SIZE,OBJ_SIZE), objectMat);
+function placeObjectAtA(){
+  scene.attach(pickObject); // ensure world space
+  pickObject.position.set(posA.x, OBJ_SIZE/2, posA.z);
+  pickObject.rotation.set(0,0,0);
+}
+scene.add(pickObject);
+placeObjectAtA();
+
+// ---------- Sidebar UI ----------
+function servoInfoHTML(key){
+  const jt = joints[key];
+  return `PWM <b>${pulseForAngle(jt.val)}µs</b> · Pin <b>D${SERVO_PIN[key]}</b> · write(<b>${Math.round(jt.val)}</b>)`;
+}
+function updateJointUI(key){
+  const jt = joints[key];
+  document.getElementById('range_'+key).value = jt.val;
+  document.getElementById('val_'+key).textContent = Math.round(jt.val) + '°';
+  document.getElementById('servo_'+key).innerHTML = servoInfoHTML(key);
+}
+
+const container = document.getElementById('jointsContainer');
+const JOG_STEP = 5;
+Object.keys(joints).forEach((key,i)=>{
+  const jt = joints[key];
+  const row = document.createElement('div');
+  row.className = 'joint-row';
+  row.innerHTML = `
+    <div class="joint-top">
+      <div class="joint-name"><span class="idx">J${i+1}</span>${jt.label}<span class="en">${jt.en}</span></div>
+      <div class="joint-val" id="val_${key}">${jt.val}°</div>
+    </div>
+    <div class="servo-row">
+      <button type="button" class="jog" data-dir="-1">−</button>
+      <input type="range" id="range_${key}" class="${jt.isClaw?'claw':''}" min="${jt.min}" max="${jt.max}" value="${jt.val}">
+      <button type="button" class="jog" data-dir="1">+</button>
+    </div>
+    <div class="servo-info" id="servo_${key}">${servoInfoHTML(key)}</div>
+  `;
+  container.appendChild(row);
+  const rangeEl = row.querySelector('#range_'+key);
+  rangeEl.addEventListener('input', (e)=>{
+    jt.val = parseFloat(e.target.value);
+    updateJointUI(key);
+    applyJoint(key);
+  });
+
+  // joystick-style jog buttons: tap to nudge by a step, hold to repeat like a D-pad
+  row.querySelectorAll('.jog').forEach(btn=>{
+    const dir = parseInt(btn.dataset.dir,10);
+    let holdTimeout=null, holdInterval=null;
+    const nudge = ()=>{
+      if(btn.disabled) return;
+      jt.val = Math.min(jt.max, Math.max(jt.min, jt.val + dir*JOG_STEP));
+      updateJointUI(key);
+      applyJoint(key);
+    };
+    const start = (e)=>{
+      e.preventDefault();
+      if(btn.disabled) return;
+      nudge();
+      holdTimeout = setTimeout(()=>{ holdInterval = setInterval(nudge, 110); }, 380);
+    };
+    const stop = ()=>{ clearTimeout(holdTimeout); clearInterval(holdInterval); };
+    btn.addEventListener('pointerdown', start);
+    btn.addEventListener('pointerup', stop);
+    btn.addEventListener('pointerleave', stop);
+    btn.addEventListener('pointercancel', stop);
+  });
+});
+
+function setPose(pose, animate=true){
+  Object.keys(pose).forEach(key=>{
+    const jt = joints[key];
+    if(animate){
+      jt._from = jt.val; jt._to = pose[key];
+    } else {
+      jt.val = pose[key];
+      updateJointUI(key);
+      applyJoint(key);
+    }
+  });
+  if(animate) animatePose();
+}
+
+let animReq = null;
+function animatePose(){
+  const dur = 700; const start = performance.now();
+  if(animReq) cancelAnimationFrame(animReq);
+  function step(now){
+    const t = Math.min(1, (now-start)/dur);
+    const ease = t<0.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2;
+    Object.keys(joints).forEach(key=>{
+      const jt = joints[key];
+      if(jt._from===undefined) return;
+      jt.val = jt._from + (jt._to-jt._from)*ease;
+      updateJointUI(key);
+      applyJoint(key);
+    });
+    if(t<1){ animReq = requestAnimationFrame(step); }
+  }
+  animReq = requestAnimationFrame(step);
+}
+
+const POSES = {
+  home:  {j1:90,j2:90,j3:90,j4:90,j5:90,j6:30},
+  pick:  {j1:60,j2:130,j3:40,j4:60,j5:90,j6:70},
+  reach: {j1:90,j2:60,j3:150,j4:100,j5:90,j6:20},
+  fold:  {j1:90,j2:170,j3:15,j4:20,j5:90,j6:80},
+};
+document.getElementById('btnHome').onclick = ()=>setPose(POSES.home);
+document.getElementById('btnPick').onclick = ()=>setPose(POSES.pick);
+document.getElementById('btnReach').onclick = ()=>setPose(POSES.reach);
+document.getElementById('btnFold').onclick = ()=>setPose(POSES.fold);
+
+let demoRunning = false, demoTimer = null;
+const demoSeq = [POSES.home, POSES.reach, POSES.pick, POSES.fold, POSES.home];
+document.getElementById('btnPlay').onclick = (e)=>{
+  if(busy) return;
+  demoRunning = !demoRunning;
+  e.target.textContent = demoRunning ? '■ หยุดแอนิเมชัน' : '▶ เล่นแอนิเมชันสาธิต';
+  e.target.classList.toggle('active', demoRunning);
+  if(demoRunning){
+    let i=0;
+    const run = ()=>{
+      if(!demoRunning) return;
+      setPose(demoSeq[i % demoSeq.length]);
+      i++;
+      demoTimer = setTimeout(run, 1100);
+    };
+    run();
+  } else {
+    clearTimeout(demoTimer);
+  }
+};
+
+// ---------- Pick & Place sequence ----------
+const statusEl = document.getElementById('ppStatus');
+function setStatus(t){ statusEl.textContent = 'สถานะ: ' + t; }
+
+let busy = false;
+function toggleControls(disable){
+  document.querySelectorAll('#sidebar button, #sidebar input[type=range]').forEach(el=> el.disabled = disable);
+}
+function setPoseAsync(pose, dur=800){
+  return new Promise(res=>{ setPose(pose); setTimeout(res, dur); });
+}
+
+async function runPickAndPlace(){
+  if(busy) return;
+  if(demoRunning){
+    demoRunning = false; clearTimeout(demoTimer);
+    const pb = document.getElementById('btnPlay');
+    pb.textContent = '▶ เล่นแอนิเมชันสาธิต'; pb.classList.remove('active');
+  }
+  busy = true; toggleControls(true);
+  const btn = document.getElementById('btnPickPlace'); btn.classList.add('active');
+
+  placeObjectAtA();
+  setStatus('กำลังเคลื่อนเข้าใกล้ตำแหน่ง A...');
+  await setPoseAsync(PP_POSES.pickApproach);
+
+  setStatus('หย่อนแขนลงจับวัตถุที่ A...');
+  await setPoseAsync(PP_POSES.pickGrasp);
+
+  setStatus('กำลังหนีบวัตถุ...');
+  await setPoseAsync(PP_POSES.pickClosed, 500);
+  j5.attach(pickObject); // reparent into gripper, world transform preserved
+
+  setStatus('ยกวัตถุขึ้น...');
+  await setPoseAsync(PP_POSES.liftClosed);
+
+  setStatus('กำลังเคลื่อนที่ไปยังตำแหน่ง B...');
+  await setPoseAsync(PP_POSES.placeApproach);
+
+  setStatus('หย่อนแขนลงวางที่ B...');
+  await setPoseAsync(PP_POSES.placeRelease);
+
+  setStatus('กำลังปล่อยวัตถุ...');
+  await setPoseAsync(PP_POSES.placeOpen, 500);
+  scene.attach(pickObject); // detach back into world space
+  pickObject.position.y = OBJ_SIZE/2;
+  pickObject.rotation.set(0,0,0);
+
+  setStatus('ยกแขนกลับขึ้น...');
+  await setPoseAsync(PP_POSES.retractOpen);
+
+  setStatus('กลับตำแหน่ง Home...');
+  await setPoseAsync(POSES.home);
+
+  setStatus('เสร็จสิ้น: ย้ายวัตถุจาก A ไป B สำเร็จ');
+  btn.classList.remove('active');
+  busy = false; toggleControls(false);
+}
+
+document.getElementById('btnPickPlace').onclick = runPickAndPlace;
+document.getElementById('btnResetObj').onclick = ()=>{
+  if(busy) return;
+  placeObjectAtA();
+  setStatus('รีเซ็ตวัตถุกลับที่ตำแหน่ง A แล้ว');
+};
+
+// ---------- Teach & Playback (record student's own button/slider sequence) ----------
+let teachSteps = [];
+const stepsListEl = document.getElementById('stepsList');
+const teachStatusEl = document.getElementById('teachStatus');
+function setTeachStatus(t){ teachStatusEl.textContent = 'สถานะ: ' + t; }
+
+function renderSteps(){
+  if(teachSteps.length===0){
+    stepsListEl.innerHTML = '<div class="steps-empty">ยังไม่มีขั้นตอนที่บันทึกไว้</div>';
+    return;
+  }
+  stepsListEl.innerHTML = teachSteps.map((s,i)=>{
+    const p = s.pose;
+    const sum = `J1:${Math.round(p.j1)}° J2:${Math.round(p.j2)}° J3:${Math.round(p.j3)}° J4:${Math.round(p.j4)}° J5:${Math.round(p.j5)}° J6:${Math.round(p.j6)}°`;
+    return `<div class="step-item"><span class="step-idx">#${i+1}</span><span class="step-sum" title="${sum}">${sum}</span><button type="button" class="step-del" data-i="${i}">×</button></div>`;
+  }).join('');
+  stepsListEl.querySelectorAll('.step-del').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      if(busy) return;
+      teachSteps.splice(parseInt(btn.dataset.i,10),1);
+      renderSteps();
+    });
+  });
+}
+
+document.getElementById('btnRecordStep').onclick = ()=>{
+  if(busy) return;
+  const snapshot = {}; Object.keys(joints).forEach(k=> snapshot[k]=joints[k].val);
+  teachSteps.push({pose:snapshot, delay:900});
+  renderSteps();
+  setTeachStatus(`บันทึกขั้นตอนที่ ${teachSteps.length} แล้ว — ขยับข้อต่อแล้วบันทึกขั้นถัดไปได้เลย`);
+};
+
+document.getElementById('btnClearTeach').onclick = ()=>{
+  if(busy) return;
+  teachSteps = [];
+  renderSteps();
+  setTeachStatus('ล้างขั้นตอนทั้งหมดแล้ว');
+};
+
+async function runTeach(){
+  if(busy || teachSteps.length===0) return;
+  if(demoRunning){
+    demoRunning = false; clearTimeout(demoTimer);
+    const pb = document.getElementById('btnPlay');
+    pb.textContent = '▶ เล่นแอนิเมชันสาธิต'; pb.classList.remove('active');
+  }
+  busy = true; toggleControls(true);
+  const btn = document.getElementById('btnRunTeach'); btn.classList.add('active');
+  for(let i=0;i<teachSteps.length;i++){
+    setTeachStatus(`กำลังรันขั้นตอนที่ ${i+1} / ${teachSteps.length}`);
+    await setPoseAsync(teachSteps[i].pose, teachSteps[i].delay);
+  }
+  setTeachStatus('รันโปรแกรมครบทุกขั้นตอนแล้ว');
+  btn.classList.remove('active');
+  busy = false; toggleControls(false);
+}
+document.getElementById('btnRunTeach').onclick = runTeach;
+
+// ---------- Export to Arduino (real servo positions) ----------
+const pinTableEl = document.getElementById('pinTable');
+pinTableEl.innerHTML = Object.keys(joints).map((key,i)=>{
+  const jt = joints[key];
+  return `<div class="pin-row"><span>J${i+1} ${jt.en}</span><b>D${SERVO_PIN[key]}</b></div>`;
+}).join('');
+
+function generateArduinoCode(){
+  const stepsForExport = teachSteps.length>0
+    ? teachSteps
+    : [{pose:Object.fromEntries(Object.keys(joints).map(k=>[k,joints[k].val])), delay:1000}];
+
+  const declServos = Object.keys(joints).map(k=>`Servo ${SERVO_VAR[k]};`).join('\n');
+  const declPins = Object.keys(joints).map(k=>`const int PIN_${SERVO_LABEL[k]} = ${SERVO_PIN[k]};`).join('\n');
+  const attachLines = Object.keys(joints).map(k=>`  ${SERVO_VAR[k]}.attach(PIN_${SERVO_LABEL[k]});`).join('\n');
+  const stepLines = stepsForExport.map(s=>{
+    const p = s.pose;
+    return `  {${Math.round(p.j1)}, ${Math.round(p.j2)}, ${Math.round(p.j3)}, ${Math.round(p.j4)}, ${Math.round(p.j5)}, ${Math.round(p.j6)}, ${s.delay||1000}},`;
+  }).join('\n');
+
+  return `// Auto-generated by ROT3U 6DOF Joint Simulator
+// Angles are 0-180 degrees, matching Arduino Servo.write() directly.
+// Verify pin numbers against your actual wiring before uploading.
+
+#include <Servo.h>
+
+${declServos}
+
+${declPins}
+
+struct Step { int base, shoulder, elbow, wristPitch, wristRoll, gripper; int holdMs; };
+Step program[] = {
+${stepLines}
+};
+const int STEP_COUNT = sizeof(program) / sizeof(program[0]);
+
+void setup() {
+${attachLines}
+}
+
+void loop() {
+  for (int i = 0; i < STEP_COUNT; i++) {
+    servoBase.write(program[i].base);
+    servoShoulder.write(program[i].shoulder);
+    servoElbow.write(program[i].elbow);
+    servoWristPitch.write(program[i].wristPitch);
+    servoWristRoll.write(program[i].wristRoll);
+    servoGripper.write(program[i].gripper);
+    delay(program[i].holdMs);
+  }
+  while (true) {} // remove this line to loop the program continuously
+}
+`;
+}
+
+const codePreviewEl = document.getElementById('codePreview');
+document.getElementById('btnPreviewCode').onclick = ()=>{
+  const showing = codePreviewEl.style.display !== 'none';
+  if(showing){
+    codePreviewEl.style.display = 'none';
+  } else {
+    codePreviewEl.value = generateArduinoCode();
+    codePreviewEl.style.display = 'block';
+  }
+};
+document.getElementById('btnDownloadCode').onclick = ()=>{
+  const code = generateArduinoCode();
+  const blob = new Blob([code], {type:'text/plain'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'rot3u_program.ino';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+};
+
+// ---------- Camera drag controls ----------
+let dragging=false, lastX=0, lastY=0;
+host.addEventListener('mousedown', (e)=>{dragging=true; lastX=e.clientX; lastY=e.clientY;});
+window.addEventListener('mouseup', ()=>dragging=false);
+window.addEventListener('mousemove', (e)=>{
+  if(!dragging) return;
+  const dx = e.clientX-lastX, dy = e.clientY-lastY;
+  lastX=e.clientX; lastY=e.clientY;
+  camTheta -= dx*0.006;
+  camPhi = Math.min(Math.max(camPhi - dy*0.006, 0.25), Math.PI-0.25);
+  updateCamera();
+});
+host.addEventListener('wheel', (e)=>{
+  e.preventDefault();
+  camDist = Math.min(Math.max(camDist + e.deltaY*0.5, 250), 1400);
+  updateCamera();
+}, {passive:false});
+// touch support
+let touchLast=null;
+host.addEventListener('touchstart', (e)=>{ if(e.touches.length===1) touchLast=[e.touches[0].clientX,e.touches[0].clientY]; });
+host.addEventListener('touchmove', (e)=>{
+  if(e.touches.length===1 && touchLast){
+    const dx = e.touches[0].clientX-touchLast[0], dy = e.touches[0].clientY-touchLast[1];
+    touchLast=[e.touches[0].clientX,e.touches[0].clientY];
+    camTheta -= dx*0.006;
+    camPhi = Math.min(Math.max(camPhi - dy*0.006, 0.25), Math.PI-0.25);
+    updateCamera();
+  }
+}, {passive:true});
+
+// ---------- Resize ----------
+function onResize(){
+  camera.aspect = host.clientWidth/host.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(host.clientWidth, host.clientHeight);
+}
+window.addEventListener('resize', onResize);
+
+// ---------- Render loop ----------
+function tick(){
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+tick();
+</script>
+</body>
+</html>
